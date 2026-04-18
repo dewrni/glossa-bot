@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <title>Glossa Reader</title>
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <style>
+        body { font-family: system-ui; padding: 16px; max-width: 800px; margin: auto; }
+        .word { cursor: pointer; display: inline-block; border-radius: 4px; padding: 0 2px; }
+        .word.unknown { background-color: #ffd0d0; }
+        button { background-color: #2aab6e; color: white; border: none; border-radius: 12px; padding: 12px; width: 100%; margin-top: 20px; cursor: pointer; }
+        #timer { font-size: 14px; color: gray; text-align: right; margin-bottom: 10px; }
+        .rating-form input, .rating-form textarea { width: 100%; padding: 8px; margin: 5px 0; border: 1px solid #ccc; border-radius: 8px; }
+    </style>
+</head>
+<body>
+<div id="timer">⏱️ 0 сек</div>
+<div id="article-text">Загрузка...</div>
+<button id="finishBtn">✅ Закончить чтение</button>
+
+<script>
+    const tg = window.Telegram.WebApp;
+    tg.expand();
+    tg.enableClosingConfirmation();
+
+    const urlParams = new URLSearchParams(window.location.search);
+    const title = urlParams.get('title') || 'Статья';
+    const articleUrl = urlParams.get('url') || '';
+    const articleId = urlParams.get('id') || '';
+    let articleText = urlParams.get('text') || 'Текст не загружен.';
+    let startTime = Date.now();
+    let timerInterval = setInterval(() => {
+        const elapsed = Math.floor((Date.now() - startTime) / 1000);
+        document.getElementById('timer').innerText = `⏱️ ${elapsed} сек`;
+    }, 1000);
+
+    let unknownWords = [];
+
+    function markWord(span, word) {
+        if (span.classList.contains('unknown')) {
+            span.classList.remove('unknown');
+            unknownWords = unknownWords.filter(w => w !== word);
+        } else {
+            span.classList.add('unknown');
+            unknownWords.push(word);
+        }
+    }
+
+    function renderText(text) {
+        const container = document.getElementById('article-text');
+        const words = text.split(/(\s+|[.,!?;:])/);
+        container.innerHTML = '';
+        for (let token of words) {
+            if (token.trim() === '' || /^[.,!?;:]$/.test(token)) {
+                container.appendChild(document.createTextNode(token));
+            } else {
+                const span = document.createElement('span');
+                span.className = 'word';
+                span.textContent = token;
+                span.onclick = (function(w) { return function() { markWord(this, w); }; })(token);
+                container.appendChild(span);
+            }
+        }
+    }
+
+    renderText(articleText);
+
+    function showRatingForm() {
+        document.getElementById('article-text').innerHTML = `
+            <div class="rating-form">
+                <h3>Оцените чтение</h3>
+                <label>Оценка статьи (1-5): <input type="number" id="artRating" min="1" max="5" value="3"></label>
+                <label>Настроение ДО (1-5): <input type="number" id="moodBefore" min="1" max="5" value="3"></label>
+                <label>Настроение ПОСЛЕ (1-5): <input type="number" id="moodAfter" min="1" max="5" value="3"></label>
+                <label>Усталость (1-5): <input type="number" id="fatigue" min="1" max="5" value="3"></label>
+                <label>Комментарий: <textarea id="comment" rows="2"></textarea></label>
+                <button id="submitRating">Отправить</button>
+            </div>
+        `;
+        document.getElementById('submitRating').onclick = () => {
+            clearInterval(timerInterval);
+            const duration = Math.floor((Date.now() - startTime) / 1000);
+            const wordCount = articleText.split(/\s+/).length;
+            const data = {
+                title: title,
+                url: articleUrl,
+                article_id: parseInt(articleId) || 0,
+                duration_seconds: duration,
+                word_count: wordCount,
+                unknown_words: unknownWords,
+                load_index: 0,
+                article_rating: parseInt(document.getElementById('artRating').value),
+                mood_before: parseInt(document.getElementById('moodBefore').value),
+                mood_after: parseInt(document.getElementById('moodAfter').value),
+                fatigue: parseInt(document.getElementById('fatigue').value),
+                comment: document.getElementById('comment').value
+            };
+            tg.sendData(JSON.stringify(data));
+            tg.close();
+        };
+    }
+
+    document.getElementById('finishBtn').addEventListener('click', showRatingForm);
+</script>
+</body>
+</html>
